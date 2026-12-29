@@ -1,0 +1,106 @@
+snowflake
+========
+SQL Fundamentals & Repo Setup
+Initialise Git repo (snowflake-tasty-bytes), add tracker columns (Learned, Practised, Independently Implemented), and write joins, CTEs, and QUALIFY / ROW_NUMBER() deduplication queries from scratch.
+
+
+CREATE OR REPLACE DATABASE tasty_bytes_dev;
+USE DATABASE tasty_bytes_dev;
+CREATE OR REPLACE SCHEMA RAW;
+USE SCHEMA RAW;
+
+CREATE OR REPLACE TABLE trucks_demo AS
+SELECT * FROM VALUES
+    (101, 'Indore'),
+    (102, 'Bhopal')
+AS t(truck_id, city);
+
+CREATE OR REPLACE TABLE orders_demo AS
+SELECT * FROM VALUES
+    (1, 101, '2026-12-24 10:00:00'::TIMESTAMP, 250.00::NUMBER(10,2)),
+    (1, 101, '2026-12-24 10:05:00'::TIMESTAMP, 250.00::NUMBER(10,2)),
+    (2, 101, '2026-12-24 12:00:00'::TIMESTAMP, 400.00::NUMBER(10,2)),
+    (3, 102, '2026-12-24 13:00:00'::TIMESTAMP, NULL::NUMBER(10,2))
+AS o(order_id, truck_id, order_ts, amount);
+
+
+SELECT
+    SEQ4() + 1 AS order_id,
+    CASE WHEN MOD(SEQ4(), 2) = 0 THEN 101 ELSE 102 END AS truck_id,
+    DATEADD('minute', SEQ4(), '2026-12-24 00:00:00'::TIMESTAMP) AS order_ts,
+    UNIFORM(50, 1000, RANDOM()) AS amount
+FROM TABLE(GENERATOR(ROWCOUNT => 500));
+
+CREATE OR REPLACE DATABASE tasty_bytes_dev;
+USE DATABASE tasty_bytes_dev;
+
+CREATE SCHEMA IF NOT EXISTS RAW;
+CREATE SCHEMA IF NOT EXISTS STAGING;
+CREATE SCHEMA IF NOT EXISTS ANALYTICS;
+
+USE SCHEMA RAW;
+
+CREATE OR REPLACE TABLE trucks_demo AS 
+SELECT * FROM VALUES (101,'Indore'),
+(102,'Bhopal')
+AS t(truck_id, city);
+
+CREATE OR REPLACE TABLE orders_demo AS 
+SELECT * FROM VALUES
+(1, 101, '2026-12-24 10:00:00'::TIMESTAMP, 250.00::NUMBER(10,2)),
+    (1, 101, '2026-12-24 10:05:00'::TIMESTAMP, 250.00::NUMBER(10,2)),
+    (2, 101, '2026-12-24 12:00:00'::TIMESTAMP, 400.00::NUMBER(10,2)),
+    (3, 102, '2026-12-24 13:00:00'::TIMESTAMP, NULL::NUMBER(10,2))
+AS o(order_id, truck_id, order_ts, amount);
+
+SELECT o.order_id, t.city, o.order_ts, o.amount
+FROM RAW.orders_demo o
+LEFT JOIN RAW.trucks_demo t
+  ON o.truck_id = t.truck_id;
+  
+WITH valid_orders AS (
+    SELECT order_id, truck_id, order_ts, amount
+    FROM RAW.orders_demo
+    WHERE amount IS NOT NULL
+)
+SELECT *
+FROM valid_orders
+WHERE amount >= (SELECT AVG(amount) FROM valid_orders);
+
+SELECT *
+FROM RAW.orders_demo
+QUALIFY ROW_NUMBER() OVER (
+    PARTITION BY order_id
+    ORDER BY order_ts DESC
+) = 1;
+
+SELECT
+    truck_id,
+    order_id,
+    order_ts,
+    COALESCE(amount, 0) AS clean_amount,
+    SUM(COALESCE(amount, 0)) OVER (
+        PARTITION BY truck_id
+        ORDER BY order_ts, order_id
+    ) AS running_total
+FROM RAW.orders_demo;
+
+
+Snowflake Objects & Ingestion
+Create RAW, STAGING, and ANALYTICS schemas + virtual warehouse; configure stages & file formats; load CSV data via COPY INTO and log errors/rejections.
+
+
+Semi-Structured Data
+Ingest JSON into VARIANT, query nested paths, unpack arrays with FLATTEN, and verify types/NULLs
+
+DML &incremental MERGE
+Build staging cleaning SQL (NULL handling + deduplication) and test INSERT, UPDATE, DELETE, and idempotent MERGE runs.
+
+Time Travel, Cloning & Tuning
+Test AT/BEFORE Time Travel, zero-copy CLONE for safe experimentation, and inspect Query Profile (spilling, pruning, joins).
+
+Tasty Bytes Analytical Layer
+Build analytical views/tables, write row-count, uniqueness, and null-rate validation queries, and run an end-to-end replay.
+
+Documentation & Review Prep
+Write README.md (architecture, execution order, blockers), link all SQL commits in the tracker, and prep a 5-minute walkthrough for after Jan 4.
